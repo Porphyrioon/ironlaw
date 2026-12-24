@@ -85,6 +85,8 @@ Configuration is read from the environment (the bundle patch stays minimal):
 |---|---|---|
 | `IRONLAW_MODE` | `observe` | `observe` records only; `enforcer` also blocks destructive tools |
 | `IRONLAW_EVIDENCE_ROOT` | `~/.ironlaw` | Directory for the `events.ndjson` evidence ledger |
+| `IRONLAW_EVIDENCE_MAX_BYTES` | `67108864` | Rotate `events.ndjson` into a numbered archive segment past this size (`0` disables); archives stay readable |
+| `IRONLAW_EVIDENCE_MAX_ARCHIVES` | `0` | Keep at most this many archive segments, deleting the oldest on rotation (`0` keeps all) |
 | `IRONLAW_DESTRUCTIVE_TOOLS` | built-in list | Comma-separated extra regex fragments to treat as destructive |
 
 The completion gate is on by default. It requires each applicable acceptance item

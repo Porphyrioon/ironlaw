@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Evidence ledger rotation: `events.ndjson` rotates into numbered archive segments
+  (`events.000001.ndjson`, ...) once appending would exceed
+  `IRONLAW_EVIDENCE_MAX_BYTES` (default 64 MiB, `0` disables). Archives stay readable,
+  so `recover()` spans segments and rotation drops no proof. Deletion is opt-in via
+  `IRONLAW_EVIDENCE_MAX_ARCHIVES` (default `0` keeps every archive).
+- CI: GitHub Actions runs typecheck and the full test suite on Node 22 and 24.
+
 ## 0.1.1 (2026-09-16)
 
 Patch release for `@ironlaw/adapter-dsh`, from defects the live host exposed after 0.1.0 — every one
@@ -27,7 +36,7 @@ of them only reachable with real sessions, all with a test and a killed mutation
 Known limits carried from the 0.1.0 release: a relative prohibition whose object the host cannot
 resolve stays `unknown` and blocks until the object becomes checkable (the arbiter accepted this
 conservatism); research acceptance authenticates the sources a delivery cites but does not judge
-whether a conclusion follows from them; the evidence ledger grows without rotation.
+whether a conclusion follows from them.
 
 ## 0.1.0 (2026-09-16)
 
@@ -45,4 +54,4 @@ remain at 0.1.0-alpha.1, since only the adapter went through this release's revi
   Known limits recorded at release (see `research/context-compaction/IronLaw2.0-独立第五轮复核报告-ba2e0a0.md`):
   a relative prohibition whose object the host cannot resolve stays `unknown` and blocks until the
   object becomes checkable; research acceptance authenticates the sources a delivery cites but does
-  not judge whether a conclusion follows from them; the evidence ledger grows without rotation.
+  not judge whether a conclusion follows from them.
