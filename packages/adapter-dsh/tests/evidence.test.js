@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, writeFileSync, readFileSync, appendFileSync, statSync, rmSync } from 'node:fs'
+import { mkdtempSync, writeFileSync, readFileSync, appendFileSync, statSync, rmSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { EvidenceLedger } from '../lib/evidence.js'
@@ -221,4 +221,46 @@ test('recover reads only the session\'s own extents when sessions interleave', t
   assert.deepEqual(view.records.map(r => r.payload.i), [1, 2])
   assert.ok(bytes > 0, 'recover must still read from disk')
   assert.ok(bytes * 5 < fullSize, `recover read ${bytes}B of a ${fullSize}B ledger; interleaving must not widen the read`)
+})
+
+// ⑪ Rotation bounds each segment without dropping proof: archives stay readable,
+// recover() spans segments, and a cold instance sees the same records.
+test('rotation archives the live segment and recover spans archives', t => {
+  const root = fixture(t)
+  const ledger = new EvidenceLedger(root, { maxBytes: 2000 })
+  const ids = []
+  for (let i = 0; i < 20; i++) ids.push(ledger.record('s', 'evt', { i, pad: 'x'.repeat(50) }).event_id)
+  const archives = readdirSync(root).filter(n => /^events\.\d+\.ndjson$/.test(n))
+  assert.ok(archives.length >= 2, `expected rotated archives, got ${archives}`)
+  assert.ok(statSync(join(root, 'events.ndjson')).size <= 2000 + 1024, 'live segment stays near the cap')
+  assert.deepEqual(ledger.recover('s').records.map(r => r.event_id), ids)
+  assert.deepEqual(new EvidenceLedger(root).recover('s').records.map(r => r.event_id), ids)
+  assert.deepEqual(new EvidenceLedger(root).snapshot('s').map(r => r.event_id), ids)
+})
+
+// ⑫ maxArchives is opt-in deletion: oldest segments are pruned on rotation and
+// memory is rebuilt from what remains, so pruned proof is gone everywhere at once.
+test('maxArchives prunes oldest segments only when opted in', t => {
+  const root = fixture(t)
+  const ledger = new EvidenceLedger(root, { maxBytes: 1500, maxArchives: 1 })
+  for (let i = 0; i < 30; i++) ledger.record('s', 'evt', { i, pad: 'x'.repeat(50) })
+  const archives = readdirSync(root).filter(n => /^events\.\d+\.ndjson$/.test(n))
+  assert.equal(archives.length, 1)
+  const cold = new EvidenceLedger(root)
+  assert.deepEqual(ledger.snapshot('s').map(r => r.event_id), cold.snapshot('s').map(r => r.event_id))
+  assert.ok(cold.snapshot('s').length < 30, 'pruned records must not resurrect')
+  assert.deepEqual(ledger.recover('s').records.map(r => r.event_id), cold.snapshot('s').map(r => r.event_id))
+})
+
+// ⑬ Another instance rotating under a live reader must not corrupt its view:
+// the live file shrinking below the reader offset triggers a segment reload.
+test('a live instance survives another instance rotating the ledger', t => {
+  const root = fixture(t)
+  const reader = new EvidenceLedger(root, { maxBytes: 0 })
+  const writer = new EvidenceLedger(root, { maxBytes: 1500 })
+  const ids = []
+  for (let i = 0; i < 15; i++) ids.push(writer.record('s', 'evt', { i, pad: 'x'.repeat(50) }).event_id)
+  const mine = reader.record('s', 'evt', { i: 'reader' })
+  assert.deepEqual(reader.snapshot('s').map(r => r.event_id), [...ids, mine.event_id])
+  assert.deepEqual(reader.recover('s').records.map(r => r.event_id), [...ids, mine.event_id])
 })
